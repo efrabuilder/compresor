@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compresor sin pérdida</title>
+</head>
+<body>
+  <h1>Compresor sin pérdida</h1>
+  <p>Todo se procesa en su equipo. Sus archivos no se suben ni se modifican.</p>
+  <label id="drop">Arrastre archivos aquí o haga clic para elegirlos<input id="files" type="file" multiple></label>
+  <p id="summary" role="status"></p>
+  <button id="all" hidden>Descargar todo en ZIP</button>
+  <ul id="list"></ul>
+  <script type="module" src="/src/ui/main.ts"></script>
+</body>
+</html>
