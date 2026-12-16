@@ -8,9 +8,16 @@
 <body>
   <h1>Compresor sin pérdida</h1>
   <p>Todo se procesa en su equipo. Sus archivos no se suben ni se modifican.</p>
+  <p><label for="mode">Modo:</label>
+    <select id="mode">
+      <option value="exacto">Hash idéntico (ZIP): al extraer, el archivo es el mismo</option>
+      <option value="imagen">Optimizar imagen: mismos píxeles, hash distinto</option>
+    </select>
+  </p>
   <label id="drop">Arrastre archivos aquí o haga clic para elegirlos<input id="files" type="file" multiple></label>
   <p id="summary" role="status"></p>
   <button id="all" hidden>Descargar todo en ZIP</button>
+  <button id="clear" hidden>Borrar todo</button>
   <ul id="list"></ul>
   <script type="module" src="/src/ui/main.ts"></script>
 </body>

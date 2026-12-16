@@ -15,11 +15,14 @@ npm run build
 
 ## Qué hace con cada archivo
 
-| Tipo | Método | Verificación |
-|---|---|---|
-| PNG | Refiltra y recomprime los mismos píxeles | Compara píxeles y demás bloques |
-| JPEG secuencial | Optimiza las tablas Huffman | Compara coeficientes codificados y metadatos |
-| Otros | ZIP (DEFLATE) | Descomprime y compara byte a byte |
+| Modo | Tipo | Método | Resultado |
+|---|---|---|---|
+| Hash idéntico (predeterminado) | Todos | ZIP con compresor DEFLATE propio | Al extraer, mismo SHA-256 |
+| Optimizar imagen | PNG | Refiltra y recomprime | Mismos píxeles, hash distinto |
+| Optimizar imagen | JPEG secuencial | Optimiza tablas Huffman | Mismos coeficientes, hash distinto |
+
+Un archivo comprimido nunca tiene el hash del original; lo que se conserva es el hash del archivo extraído.
+Para comprobarlo en PowerShell: `Get-FileHash archivo`.
 
 Si el resultado no pesa menos o algo falla, se conserva el original.
 
@@ -28,7 +31,7 @@ Si el resultado no pesa menos o algo falla, se conserva el original.
 - JPEG progresivo o multi-imagen (MPF) y PNG animado o entrelazado quedan sin cambios.
 - PDF, DOCX, video y audio solo se empaquetan en ZIP, y suelen reducirse poco.
 - Un PNG ya optimizado con herramientas especializadas puede no reducirse.
-- Máximo 200 MB por archivo.
+- Máximo 200 MB por archivo. Sobre 16 MB se usa solo el compresor del navegador.
 
 ## Estructura
 

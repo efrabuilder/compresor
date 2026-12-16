@@ -1,6 +1,6 @@
-import type { Result } from '../core/compress';
+import type { Mode, Result } from '../core/compress';
+import type { Job } from '../worker';
 import { MAX_FILE_SIZE } from '../core/compress';
-import { createZip } from '../core/zip';
 import { download } from './download';
 import { formatSize } from './format';
 import './style.css';
@@ -11,14 +11,17 @@ const input = $<HTMLInputElement>('files');
 const list = $('list');
 const summary = $('summary');
 const all = $<HTMLButtonElement>('all');
-const done: { file: File; result: Result }[] = [];
+const clear = $<HTMLButtonElement>('clear');
+const mode = $<HTMLSelectElement>('mode');
+const done: { file: File; result: Result; item: HTMLElement }[] = [];
+let pending = 0;
 
-function process(file: File): Promise<Result> {
+function run<T>(job: Job): Promise<T> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('../worker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = (e: MessageEvent<Result>) => { worker.terminate(); resolve(e.data); };
+    worker.onmessage = (e: MessageEvent<T>) => { worker.terminate(); resolve(e.data); };
     worker.onerror = (e) => { worker.terminate(); reject(new Error(e.message || 'No se pudo procesar')); };
-    worker.postMessage(file);
+    worker.postMessage(job);
   });
 }
 
@@ -33,41 +36,75 @@ function updateSummary() {
   const before = done.reduce((n, d) => n + d.result.originalSize, 0);
   const after = done.reduce((n, d) => n + d.result.data.length, 0);
   summary.textContent = `${done.length} archivo(s): ${formatSize(before)} → ${formatSize(after)}`;
+  if (!done.length) summary.textContent = '';
   all.hidden = done.length < 2;
+  clear.hidden = !list.childElementCount;
+}
+
+function remove(item: HTMLElement) {
+  item.remove();
+  const index = done.findIndex((d) => d.item === item);
+  if (index >= 0) done.splice(index, 1);
+  updateSummary();
+}
+
+function reset() {
+  list.replaceChildren();
+  done.length = 0;
+  updateSummary();
 }
 
 // Una sola cola: evita saturar la memoria al soltar varias tandas.
 let queue = Promise.resolve();
 
 function add(files: File[]) {
+  if (!files.length) return;
+  // Si la tanda anterior ya terminó, la lista se limpia sola.
+  if (!pending) reset();
+  const selected = mode.value as Mode;
   for (const file of files) {
     const item = text(list, 'li', '');
     const info = text(item, 'div', '');
     text(info, 'strong', file.name);
     const detail = text(info, 'span', 'En espera…');
-    queue = queue.then(() => handle(file, item, detail));
+    const actions = text(item, 'div', '');
+    actions.className = 'actions';
+    text(actions, 'button', 'Quitar').onclick = () => remove(item);
+    pending++;
+    queue = queue.then(() => handle(file, selected, item, detail, actions)).finally(() => { pending--; });
   }
+  clear.hidden = false;
 }
 
-async function handle(file: File, item: HTMLElement, detail: HTMLElement) {
+async function handle(file: File, selected: Mode, item: HTMLElement, detail: HTMLElement, actions: HTMLElement) {
+  if (!item.isConnected) return; // se quitó antes de procesarse
   if (file.size > MAX_FILE_SIZE) { detail.textContent = 'Supera los 200 MB'; return; }
   detail.textContent = 'Procesando…';
   try {
-    const result = await process(file);
+    const result = await run<Result>({ type: 'file', file, mode: selected });
+    if (!item.isConnected) return;
     const saved = result.originalSize ? (1 - result.data.length / result.originalSize) * 100 : 0;
     if (result.status === 'sin-cambios') {
       detail.textContent = `${formatSize(file.size)} · ${result.note}`;
     } else {
       detail.textContent = `${formatSize(file.size)} → ${formatSize(result.data.length)} (−${saved.toFixed(1)} %)`;
-      const button = text(item, 'button', result.status === 'zip' ? 'Descargar ZIP' : 'Descargar');
+      const button = document.createElement('button');
+      button.textContent = result.status === 'zip' ? 'Descargar ZIP' : 'Descargar';
       button.onclick = () => download(result.name, result.data);
+      actions.prepend(button);
     }
-    done.push({ file, result });
+    const hash = text(detail.parentElement!, 'code', `SHA-256 original: ${result.sha256}`);
+    hash.title = result.status === 'optimizado'
+      ? 'Los píxeles son iguales, pero el archivo optimizado tiene otro hash'
+      : 'El archivo extraído o sin cambios conserva este hash';
+    done.push({ file, result, item });
     updateSummary();
   } catch (error) {
     detail.textContent = (error as Error).message;
   }
 }
+
+clear.onclick = reset;
 
 all.onclick = async () => {
   all.disabled = true;
@@ -78,7 +115,7 @@ all.onclick = async () => {
       data: result.status === 'optimizado' ? result.data : new Uint8Array(await file.arrayBuffer()),
       modified: new Date(file.lastModified),
     })));
-    download('comprimidos.zip', await createZip(entries));
+    download('comprimidos.zip', await run<Uint8Array>({ type: 'zip', entries }));
   } catch (error) {
     summary.textContent = (error as Error).message;
   } finally {

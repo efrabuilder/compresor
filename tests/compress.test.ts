@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { crc32 } from '../src/core/bytes';
-import { compressFile } from '../src/core/compress';
-import { deflate } from '../src/core/deflate';
+import { compressFile, sha256 } from '../src/core/compress';
+import { deflate, deflateMax, inflate } from '../src/core/deflate';
+import { deflateRawMax } from '../src/core/deflate-max';
 import { createZip, readZip, safeNames } from '../src/core/zip';
 
 function chunk(type: string, data: Uint8Array) {
@@ -38,14 +39,37 @@ describe('compresor', () => {
       ...Array.from(await deflate(raw, 'deflate')).map((b) => chunk('IDAT', Uint8Array.of(b))),
       chunk('IEND', new Uint8Array()),
     ]);
-    const result = await compressFile('x.png', new Uint8Array(png));
+    const result = await compressFile('x.png', new Uint8Array(png), undefined, 'imagen');
     expect(result.status).toBe('optimizado');
     expect(result.data.length).toBeLessThan(png.length);
   });
 
+  it('el compresor propio genera DEFLATE válido', async () => {
+    let seed = 7;
+    const random = () => (seed = (seed * 48271) % 2147483647);
+    const cases = [
+      new Uint8Array(),
+      Uint8Array.of(1),
+      new Uint8Array(200000),
+      Uint8Array.from({ length: 150000 }, () => random() & 255),
+      Uint8Array.from({ length: 150000 }, (_, i) => (i % 700 < 300 ? random() % 5 : i % 251)),
+    ];
+    for (const data of cases) {
+      expect(await inflate(deflateRawMax(data), 'deflate-raw')).toEqual(data);
+      expect(await inflate(await deflateMax(data, 'deflate'), 'deflate')).toEqual(data);
+    }
+  }, 60000);
+
+  it('en modo exacto el hash se conserva al extraer', async () => {
+    const data = new TextEncoder().encode('id;nombre\n'.repeat(300));
+    const result = await compressFile('d.csv', data);
+    const [entry] = await readZip(result.data);
+    expect(await sha256(entry.data)).toBe(result.sha256);
+  });
+
   it('devuelve intacto un archivo dañado', async () => {
     const data = Uint8Array.of(0xff, 0xd8, 0xff, 0x00, 1, 2, 3);
-    const result = await compressFile('roto.jpg', data);
+    const result = await compressFile('roto.jpg', data, undefined, 'imagen');
     expect(result.status).toBe('sin-cambios');
     expect(result.data).toBe(data);
   });

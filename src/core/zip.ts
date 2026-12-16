@@ -1,5 +1,5 @@
 import { concat, crc32 } from './bytes';
-import { deflate, inflate } from './deflate';
+import { deflateMax, inflate } from './deflate';
 
 export interface ZipEntry {
   name: string;
@@ -44,7 +44,7 @@ export async function createZip(entries: ZipEntry[]): Promise<Uint8Array> {
   for (let i = 0; i < entries.length; i++) {
     const { data, modified = new Date() } = entries[i];
     const name = new TextEncoder().encode(names[i]);
-    const packed = await deflate(data, 'deflate-raw');
+    const packed = await deflateMax(data, 'deflate-raw');
     const method = packed.length < data.length ? 8 : 0;
     const body = method ? packed : data;
     const year = Math.min(2107, Math.max(1980, modified.getFullYear()));

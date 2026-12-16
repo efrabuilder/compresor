@@ -9,3 +9,6 @@ li { display: flex; justify-content: space-between; align-items: center; gap: 1r
 li div { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 li span { opacity: .75; font-size: .9rem; }
 button { padding: .5rem 1rem; cursor: pointer; }
+li .actions { flex-direction: row; gap: .5rem; flex-shrink: 0; }
+li code { font-size: .7rem; opacity: .6; }
+select { max-width: 100%; padding: .4rem; }

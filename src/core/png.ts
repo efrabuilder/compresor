@@ -1,6 +1,6 @@
 // Optimización PNG sin pérdida: se vuelven a filtrar y comprimir los mismos píxeles.
 import { concat, crc32, equal } from './bytes';
-import { deflate, inflate } from './deflate';
+import { deflate, deflateMax, inflate } from './deflate';
 
 const SIGNATURE = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
 const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
@@ -133,17 +133,24 @@ export async function optimizePng(input: Uint8Array): Promise<Uint8Array | null>
   if (!image) return null;
   const { chunks, tail, row, height, bpp, pixels } = image;
 
-  let best: Uint8Array | null = null;
+  // Primero se prueban los filtros con el compresor rápido; los dos mejores pasan al intensivo.
+  const trials: { filtered: Uint8Array; packed: Uint8Array }[] = [];
   for (let strategy = 0; strategy <= 5; strategy++) {
-    const packed = await deflate(refilter(pixels, row, height, bpp, strategy), 'deflate');
-    if (!best || packed.length < best.length) best = packed;
+    const filtered = refilter(pixels, row, height, bpp, strategy);
+    trials.push({ filtered, packed: await deflate(filtered, 'deflate') });
+  }
+  trials.sort((a, b) => a.packed.length - b.packed.length);
+  let best = trials[0].packed;
+  for (const { filtered } of trials.slice(0, 2)) {
+    const packed = await deflateMax(filtered, 'deflate');
+    if (packed.length < best.length) best = packed;
   }
 
   const first = chunks.findIndex((c) => c.type === 'IDAT');
   // iDOT (Apple) guarda posiciones internas de IDAT y dejaría de ser válido.
   const output = serialize([
     ...others(chunks.slice(0, first)),
-    { type: 'IDAT', data: best! },
+    { type: 'IDAT', data: best },
     ...others(chunks.slice(first)),
   ], tail);
   if (output.length >= input.length) return null;
