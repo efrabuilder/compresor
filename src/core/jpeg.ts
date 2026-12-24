@@ -5,13 +5,13 @@ import { codesFor, HuffmanTable, optimalTable } from './huffman';
 
 const RESTART = -1;
 
-interface Segment { marker: number; raw: Uint8Array; data: Uint8Array }
-interface Component { id: number; h: number; v: number }
+export interface Segment { marker: number; raw: Uint8Array; data: Uint8Array }
+export interface Component { id: number; h: number; v: number; tq: number }
 interface Frame { width: number; height: number; components: Component[] }
-interface Scan { header: Segment; tokens: number[]; restarts: number[] }
-type Part = Segment | Scan;
+export interface Scan { header: Segment; tokens: number[]; restarts: number[]; layout: { comp: number; tq: number }[] }
+export type Part = Segment | Scan;
 
-const isScan = (part: Part): part is Scan => 'tokens' in part;
+export const isScan = (part: Part): part is Scan => 'tokens' in part;
 
 function decoder(table: HuffmanTable) {
   const map = new Map<number, number>();
@@ -76,7 +76,7 @@ function decodeScan(
   const scanned = Array.from({ length: d[0] }, (_, i) => {
     const component = frame.components.find((c) => c.id === d[1 + i * 2]);
     if (!component) throw new Error('Componente JPEG desconocido');
-    return { ...component, dc: d[2 + i * 2] >> 4, ac: 4 + (d[2 + i * 2] & 15) };
+    return { ...component, index: frame.components.indexOf(component), dc: d[2 + i * 2] >> 4, ac: 4 + (d[2 + i * 2] & 15) };
   });
 
   const single = scanned.length === 1;
@@ -116,11 +116,12 @@ function decodeScan(
     }
   }
   if (interval !== intervals.length - 1) throw new Error('Marcadores de reinicio inesperados');
-  return { header, tokens, restarts };
+  const layout = scanned.flatMap((c) => Array.from({ length: single ? 1 : c.h * c.v }, () => ({ comp: c.index, tq: c.tq })));
+  return { header, tokens, restarts, layout };
 }
 
 /** Devuelve null cuando el formato no se puede optimizar con seguridad. */
-function parse(jpeg: Uint8Array): { parts: Part[]; tail: Uint8Array } | null {
+export function parse(jpeg: Uint8Array): { parts: Part[]; tail: Uint8Array } | null {
   if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8) throw new Error('No es un JPEG');
   const parts: Part[] = [];
   const tables = new Map<number, Map<number, number>>();
@@ -158,7 +159,7 @@ function parse(jpeg: Uint8Array): { parts: Part[]; tail: Uint8Array } | null {
       frame = {
         height: (d[1] << 8) | d[2],
         width: (d[3] << 8) | d[4],
-        components: Array.from({ length: d[5] }, (_, i) => ({ id: d[6 + i * 3], h: d[7 + i * 3] >> 4, v: d[7 + i * 3] & 15 })),
+        components: Array.from({ length: d[5] }, (_, i) => ({ id: d[6 + i * 3], h: d[7 + i * 3] >> 4, v: d[7 + i * 3] & 15, tq: d[8 + i * 3] })),
       };
       if (!frame.height || !frame.width) return null;
     }
@@ -175,7 +176,7 @@ function parse(jpeg: Uint8Array): { parts: Part[]; tail: Uint8Array } | null {
   throw new Error('JPEG sin marcador de fin');
 }
 
-function encodeScan({ header, tokens, restarts }: Scan): Uint8Array[] {
+export function encodeScan({ header, tokens, restarts }: Scan): Uint8Array[] {
   const frequencies = new Map<number, number[]>();
   for (const token of tokens) {
     if (token === RESTART) continue;
