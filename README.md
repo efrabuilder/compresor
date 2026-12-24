@@ -20,11 +20,19 @@ npm run build
 | Hash idéntico (predeterminado) | Todos | ZIP con compresor DEFLATE propio | Al extraer, mismo SHA-256 |
 | Optimizar imagen | PNG | Refiltra y recomprime | Mismos píxeles, hash distinto |
 | Optimizar imagen | JPEG secuencial | Optimiza tablas Huffman | Mismos coeficientes, hash distinto |
+| Máxima reducción | PNG | Paleta reducida (256, 64 o 16 colores) | Pierde detalle de color, hash distinto |
+| Máxima reducción | JPEG secuencial | Reescala las tablas de cuantización | Pierde detalle, hash distinto |
 
 Un archivo comprimido nunca tiene el hash del original; lo que se conserva es el hash del archivo extraído.
 Para comprobarlo en PowerShell: `Get-FileHash archivo`.
 
 Si el resultado no pesa menos o algo falla, se conserva el original.
+
+## Máxima reducción
+
+Es el único modo con pérdida. Tiene tres niveles (alta, media y baja) y la app muestra la calidad estimada en dB:
+más de 40 es excelente, 35–40 muy buena, 30–35 buena. Si no logra un archivo más pequeño que el modo sin pérdida, usa ese.
+Con fotos en PNG puede notarse el cambio de color en degradados; para fotos conviene JPG.
 
 ## Límites
 
