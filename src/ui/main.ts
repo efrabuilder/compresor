@@ -1,4 +1,5 @@
 import type { Mode, Result } from '../core/compress';
+import type { Level } from '../core/levels';
 import type { Job } from '../worker';
 import { MAX_FILE_SIZE } from '../core/compress';
 import { download } from './download';
@@ -13,6 +14,9 @@ const summary = $('summary');
 const all = $<HTMLButtonElement>('all');
 const clear = $<HTMLButtonElement>('clear');
 const mode = $<HTMLSelectElement>('mode');
+const level = $<HTMLSelectElement>('level');
+const levelLabel = $('level-label');
+mode.onchange = () => { level.hidden = levelLabel.hidden = mode.value !== 'maxima'; };
 const done: { file: File; result: Result; item: HTMLElement }[] = [];
 let pending = 0;
 
@@ -62,6 +66,7 @@ function add(files: File[]) {
   // Si la tanda anterior ya terminó, la lista se limpia sola.
   if (!pending) reset();
   const selected = mode.value as Mode;
+  const quality = level.value as Level;
   for (const file of files) {
     const item = text(list, 'li', '');
     const info = text(item, 'div', '');
@@ -71,23 +76,23 @@ function add(files: File[]) {
     actions.className = 'actions';
     text(actions, 'button', 'Quitar').onclick = () => remove(item);
     pending++;
-    queue = queue.then(() => handle(file, selected, item, detail, actions)).finally(() => { pending--; });
+    queue = queue.then(() => handle(file, selected, quality, item, detail, actions)).finally(() => { pending--; });
   }
   clear.hidden = false;
 }
 
-async function handle(file: File, selected: Mode, item: HTMLElement, detail: HTMLElement, actions: HTMLElement) {
+async function handle(file: File, selected: Mode, quality: Level, item: HTMLElement, detail: HTMLElement, actions: HTMLElement) {
   if (!item.isConnected) return; // se quitó antes de procesarse
   if (file.size > MAX_FILE_SIZE) { detail.textContent = 'Supera los 200 MB'; return; }
   detail.textContent = 'Procesando…';
   try {
-    const result = await run<Result>({ type: 'file', file, mode: selected });
+    const result = await run<Result>({ type: 'file', file, mode: selected, level: quality });
     if (!item.isConnected) return;
     const saved = result.originalSize ? (1 - result.data.length / result.originalSize) * 100 : 0;
     if (result.status === 'sin-cambios') {
       detail.textContent = `${formatSize(file.size)} · ${result.note}`;
     } else {
-      detail.textContent = `${formatSize(file.size)} → ${formatSize(result.data.length)} (−${saved.toFixed(1)} %)`;
+      detail.textContent = `${formatSize(file.size)} → ${formatSize(result.data.length)} (−${saved.toFixed(1)} %)${result.note ? ` · ${result.note}` : ''}`;
       const button = document.createElement('button');
       button.textContent = result.status === 'zip' ? 'Descargar ZIP' : 'Descargar';
       button.onclick = () => download(result.name, result.data);
