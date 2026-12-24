@@ -6,7 +6,7 @@ const SIGNATURE = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
 const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
 const MAX_RAW = 512 * 1024 * 1024;
 
-interface Chunk {
+export interface Chunk {
   type: string;
   data: Uint8Array;
 }
@@ -30,7 +30,7 @@ function parse(png: Uint8Array): { chunks: Chunk[]; tail: Uint8Array } {
   throw new Error('PNG incompleto');
 }
 
-function serialize(chunks: Chunk[], tail: Uint8Array): Uint8Array {
+export function serialize(chunks: Chunk[], tail: Uint8Array): Uint8Array {
   const parts: Uint8Array[] = [SIGNATURE];
   for (const { type, data } of chunks) {
     const out = new Uint8Array(12 + data.length);
@@ -104,7 +104,7 @@ function refilter(raw: Uint8Array, row: number, height: number, bpp: number, str
   return out;
 }
 
-async function decode(png: Uint8Array) {
+export async function decode(png: Uint8Array) {
   const { chunks, tail } = parse(png);
   const header = chunks[0];
   if (header?.type !== 'IHDR') throw new Error('PNG sin cabecera');
@@ -122,17 +122,11 @@ async function decode(png: Uint8Array) {
   if ((row + 1) * height > MAX_RAW) throw new Error('Imagen demasiado grande');
   const filtered = await inflate(concat(chunks.filter((c) => c.type === 'IDAT').map((c) => c.data)), 'deflate');
   if (filtered.length !== (row + 1) * height) throw new Error('PNG dañado (tamaño de píxeles)');
-  return { chunks, tail, row, height, bpp, pixels: unfilter(filtered, row, height, bpp) };
+  return { chunks, tail, width, depth, colorType: header.data[9], row, height, bpp, pixels: unfilter(filtered, row, height, bpp) };
 }
 
-const others = (chunks: Chunk[]) => chunks.filter((c) => c.type !== 'IDAT' && c.type !== 'iDOT');
-
-/** Devuelve una versión más pequeña y verificada, o null si no se puede mejorar. */
-export async function optimizePng(input: Uint8Array): Promise<Uint8Array | null> {
-  const image = await decode(input);
-  if (!image) return null;
-  const { chunks, tail, row, height, bpp, pixels } = image;
-
+/** Elige el mejor filtro y compresión para unos píxeles ya descomprimidos. */
+export async function compressPixels(pixels: Uint8Array, row: number, height: number, bpp: number, intensiveLimit = Infinity) {
   // Primero se prueban los filtros con el compresor rápido; los dos mejores pasan al intensivo.
   const trials: { filtered: Uint8Array; packed: Uint8Array }[] = [];
   for (let strategy = 0; strategy <= 5; strategy++) {
@@ -141,10 +135,23 @@ export async function optimizePng(input: Uint8Array): Promise<Uint8Array | null>
   }
   trials.sort((a, b) => a.packed.length - b.packed.length);
   let best = trials[0].packed;
-  for (const { filtered } of trials.slice(0, 2)) {
+  // En imágenes grandes solo el mejor filtro pasa al compresor intensivo.
+  for (const { filtered } of pixels.length <= intensiveLimit ? trials.slice(0, pixels.length > 262144 ? 1 : 2) : []) {
     const packed = await deflateMax(filtered, 'deflate');
     if (packed.length < best.length) best = packed;
   }
+  return best;
+}
+
+const others = (chunks: Chunk[]) => chunks.filter((c) => c.type !== 'IDAT' && c.type !== 'iDOT');
+
+/** Devuelve una versión más pequeña y verificada, o null si no se puede mejorar. */
+export async function optimizePng(input: Uint8Array, intensiveLimit = Infinity): Promise<Uint8Array | null> {
+  const image = await decode(input);
+  if (!image) return null;
+  const { chunks, tail, row, height, bpp, pixels } = image;
+
+  const best = await compressPixels(pixels, row, height, bpp, intensiveLimit);
 
   const first = chunks.findIndex((c) => c.type === 'IDAT');
   // iDOT (Apple) guarda posiciones internas de IDAT y dejaría de ser válido.
