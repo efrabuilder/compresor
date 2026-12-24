@@ -12,6 +12,13 @@
     <select id="mode">
       <option value="exacto">Hash idéntico (ZIP): al extraer, el archivo es el mismo</option>
       <option value="imagen">Optimizar imagen: mismos píxeles, hash distinto</option>
+      <option value="maxima">Máxima reducción: pierde algo de calidad, hash distinto</option>
+    </select>
+    <label for="level" id="level-label" hidden>Nivel:</label>
+    <select id="level" hidden>
+      <option value="alta">Calidad alta</option>
+      <option value="media" selected>Calidad media</option>
+      <option value="baja">Calidad baja (archivo más pequeño)</option>
     </select>
   </p>
   <label id="drop">Arrastre archivos aquí o haga clic para elegirlos<input id="files" type="file" multiple></label>
