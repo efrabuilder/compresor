@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { crc32 } from '../src/core/bytes';
 import { compressFile, sha256 } from '../src/core/compress';
@@ -65,6 +66,38 @@ describe('compresor', () => {
     const result = await compressFile('d.csv', data);
     const [entry] = await readZip(result.data);
     expect(await sha256(entry.data)).toBe(result.sha256);
+  });
+
+  it('máxima reducción: el PNG pasa a paleta y es mucho más pequeño', async () => {
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(64, 0);
+    header.writeUInt32BE(64, 4);
+    header.set([8, 2, 0, 0, 0], 8);
+    // Ruido: miles de colores distintos que no se comprimen bien sin pérdida.
+    let seed = 11;
+    const raw = Uint8Array.from({ length: (64 * 3 + 1) * 64 }, (_, i) => (i % 193 ? (seed = (seed * 48271) % 2147483647) & 255 : 0));
+    const png = Buffer.concat([
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+      chunk('IHDR', header),
+      chunk('IDAT', await deflate(raw, 'deflate')),
+      chunk('IEND', new Uint8Array()),
+    ]);
+    const result = await compressFile('g.png', new Uint8Array(png), undefined, 'maxima', 'baja');
+    expect(result.status).toBe('optimizado');
+    expect(result.data[25]).toBe(3); // tipo de color: paleta
+    expect(result.data.length).toBeLessThan(png.length / 2);
+    expect(result.note).toContain('dB');
+  });
+
+  it('máxima reducción: el JPEG baja de tamaño y se puede volver a leer', async () => {
+    const jpeg = new Uint8Array(readFileSync(new URL('./fixtures/foto.jpg', import.meta.url)));
+    const lossless = await compressFile('foto.jpg', jpeg, undefined, 'imagen');
+    const result = await compressFile('foto.jpg', jpeg, undefined, 'maxima', 'media');
+    expect(result.status).toBe('optimizado');
+    expect(result.note).toContain('dB');
+    expect(result.data.length).toBeLessThan(lossless.data.length);
+    expect(result.data[0]).toBe(0xff);
+    expect(result.data[1]).toBe(0xd8);
   });
 
   it('devuelve intacto un archivo dañado', async () => {
