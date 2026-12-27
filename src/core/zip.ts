@@ -34,9 +34,28 @@ export function safeNames(names: string[]): string[] {
   });
 }
 
+/** Como safeNames, pero conserva las carpetas: quita «..», rutas absolutas y caracteres de control. */
+export function safePaths(paths: string[]): string[] {
+  const used = new Set<string>();
+  return paths.map((raw) => {
+    const parts = raw
+      .split(/[\\/]/)
+      .map((p) => p.replace(/[\u0000-\u001f]/g, ''))
+      .filter((p) => p !== '' && p !== '.' && p !== '..');
+    const last = parts.pop() ?? 'archivo';
+    const dir = parts.length ? `${parts.join('/')}/` : '';
+    const dot = last.lastIndexOf('.');
+    const [stem, ext] = dot > 0 ? [last.slice(0, dot), last.slice(dot)] : [last, ''];
+    let name = dir + last;
+    for (let i = 2; used.has(name.toLowerCase()); i++) name = `${dir}${stem} (${i})${ext}`;
+    used.add(name.toLowerCase());
+    return name;
+  });
+}
+
 export async function createZip(entries: ZipEntry[]): Promise<Uint8Array> {
   if (entries.length >= 0xffff) throw new Error('Demasiados archivos para un ZIP');
-  const names = safeNames(entries.map((e) => e.name));
+  const names = safePaths(entries.map((e) => e.name));
   const local: Uint8Array[] = [];
   const central: Uint8Array[] = [];
   let offset = 0;
