@@ -34,6 +34,11 @@ Es el único modo con pérdida. Tiene tres niveles (alta, media y baja) y la app
 más de 40 es excelente, 35–40 muy buena, 30–35 buena. Si no logra un archivo más pequeño que el modo sin pérdida, usa ese.
 Con fotos en PNG puede notarse el cambio de color en degradados; para fotos conviene JPG.
 
+## Carpetas
+
+El botón **Elegir carpeta** y arrastrar carpetas procesan también las subcarpetas.
+**Descargar todo en ZIP** conserva la estructura de carpetas.
+
 ## Límites
 
 - JPEG progresivo o multi-imagen (MPF) y PNG animado o entrelazado quedan sin cambios.
