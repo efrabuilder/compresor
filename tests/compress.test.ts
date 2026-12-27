@@ -22,6 +22,12 @@ describe('compresor', () => {
     expect((await readZip(zip))[0].data).toEqual(data);
   });
 
+  it('el ZIP conserva las carpetas y limpia rutas peligrosas', async () => {
+    const data = new TextEncoder().encode('x'.repeat(100));
+    const zip = await createZip(['c/sub/a.txt', '../../etc/passwd', 'c\\b.txt', 'C/SUB/A.txt'].map((name) => ({ name, data })));
+    expect((await readZip(zip)).map((e) => e.name)).toEqual(['c/sub/a.txt', 'etc/passwd', 'c/b.txt', 'C/SUB/A (2).txt']);
+  });
+
   it('limpia rutas y nombres repetidos', () => {
     expect(safeNames(['../a.txt', 'A.txt', '..'])).toEqual(['a.txt', 'A (2).txt', 'archivo']);
   });
