@@ -9,7 +9,7 @@ import type { Converted, Format } from '../convert';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 // --- Pestañas -------------------------------------------------------------
-const tabs = { comprimir: $('tab-comprimir'), convertir: $('tab-convertir') };
+const tabs = { comprimir: $('tab-comprimir'), convertir: $('tab-convertir'), herramientas: $('tab-herramientas') };
 for (const name of Object.keys(tabs) as (keyof typeof tabs)[]) {
   $(`tab-btn-${name}`).onclick = () => {
     for (const other of Object.keys(tabs) as (keyof typeof tabs)[]) {
