@@ -8,25 +8,43 @@
 <body>
   <h1>Compresor sin pérdida</h1>
   <p>Todo se procesa en su equipo. Sus archivos no se suben ni se modifican.</p>
-  <p><label for="mode">Modo:</label>
-    <select id="mode">
-      <option value="exacto">Hash idéntico (ZIP): al extraer, el archivo es el mismo</option>
-      <option value="imagen">Optimizar imagen: mismos píxeles, hash distinto</option>
-      <option value="maxima">Máxima reducción: pierde algo de calidad, hash distinto</option>
-    </select>
-    <label for="level" id="level-label" hidden>Nivel:</label>
-    <select id="level" hidden>
-      <option value="alta">Calidad alta</option>
-      <option value="media" selected>Calidad media</option>
-      <option value="baja">Calidad baja (archivo más pequeño)</option>
-    </select>
-  </p>
-  <label id="drop">Arrastre archivos aquí o haga clic para elegirlos<input id="files" type="file" multiple></label>
-  <p><button id="pick-folder" type="button">Elegir carpeta</button><input id="folder" type="file" webkitdirectory multiple hidden></p>
-  <p id="summary" role="status"></p>
-  <button id="all" hidden>Descargar todo en ZIP</button>
-  <button id="clear" hidden>Borrar todo</button>
-  <ul id="list"></ul>
+  <nav id="tabs">
+    <button type="button" id="tab-btn-comprimir" class="tab active">Comprimir</button>
+    <button type="button" id="tab-btn-convertir" class="tab">Convertir</button>
+  </nav>
+  <section id="tab-comprimir">
+    <p><label for="mode">Modo:</label>
+      <select id="mode">
+        <option value="exacto">Hash idéntico (ZIP): al extraer, el archivo es el mismo</option>
+        <option value="imagen">Optimizar imagen: mismos píxeles, hash distinto</option>
+        <option value="maxima">Máxima reducción: pierde algo de calidad, hash distinto</option>
+      </select>
+      <label for="level" id="level-label" hidden>Nivel:</label>
+      <select id="level" hidden>
+        <option value="alta">Calidad alta</option>
+        <option value="media" selected>Calidad media</option>
+        <option value="baja">Calidad baja (archivo más pequeño)</option>
+      </select>
+    </p>
+    <label id="drop">Arrastre archivos aquí o haga clic para elegirlos<input id="files" type="file" multiple></label>
+    <p><button id="pick-folder" type="button">Elegir carpeta</button><input id="folder" type="file" webkitdirectory multiple hidden></p>
+    <p id="summary" role="status"></p>
+    <button id="all" hidden>Descargar todo en ZIP</button>
+    <button id="clear" hidden>Borrar todo</button>
+    <ul id="list"></ul>
+  </section>
+  <section id="tab-convertir" hidden>
+    <p>Convierte entre PDF, Word, texto, HTML, Markdown, Excel, CSV, JSON e imágenes. El original no se modifica.</p>
+    <label id="cdrop">Arrastre archivos aquí o haga clic para elegirlos<input id="cfiles" type="file" multiple></label>
+    <p><button id="cpick-folder" type="button">Elegir carpeta</button><input id="cfolder" type="file" webkitdirectory multiple hidden></p>
+    <p><label for="target">Convertir todo a:</label> <select id="target" disabled></select>
+      <button id="convert" type="button" hidden>Convertir</button></p>
+    <p id="csummary" role="status"></p>
+    <button id="call" hidden>Descargar todo en ZIP</button>
+    <button id="cclear" hidden>Borrar todo</button>
+    <ul id="clist"></ul>
+  </section>
   <script type="module" src="/src/ui/main.ts"></script>
+  <script type="module" src="/src/ui/convert.ts"></script>
 </body>
 </html>
