@@ -1,6 +1,6 @@
 # Compresor sin pérdida
 
-App web para reducir el tamaño de archivos sin perder contenido. Todo se procesa en el navegador: sin API, sin subidas y sin librerías en la app.
+App web para reducir el tamaño de archivos sin perder contenido. Todo se procesa en el navegador: sin API y sin subidas. La compresión es código propio; la pestaña **Convertir** usa librerías incluidas en la app (pdf.js, pdf-lib, docx, mammoth, marked, read/write-excel-file).
 
 ## Uso
 
@@ -28,6 +28,21 @@ Para comprobarlo en PowerShell: `Get-FileHash archivo`.
 
 Si el resultado no pesa menos o algo falla, se conserva el original.
 
+## Convertir (pestaña «Convertir»)
+
+| Origen | Destinos |
+|---|---|
+| PDF | Word (.docx), TXT, HTML, Markdown, PNG/JPG/WebP (ZIP con una imagen por página) |
+| Word (.docx) | PDF, HTML, Markdown, TXT, Excel, CSV, JSON (tablas) |
+| HTML, Markdown | Word, PDF, y entre sí, TXT; tablas a Excel/CSV/JSON |
+| TXT | Word, PDF, HTML, Markdown |
+| Excel, CSV, TSV, JSON | entre sí, PDF, Word, HTML, Markdown, TXT |
+| PNG, JPG, WebP, GIF, BMP, AVIF, SVG | PNG, JPG, WebP, AVIF*, BMP, GIF y PDF |
+
+\* AVIF solo si el navegador sabe crearlo.
+
+Limitaciones: la salida es .docx (no el antiguo .doc); no se leen .doc, .odt ni .rtf; los PDF escaneados no se pueden convertir (no hay OCR); del PDF se recupera texto, títulos, listas, negrita y cursiva, no columnas, tablas ni imágenes; el PDF generado usa fuentes estándar (solo caracteres latinos). El archivo original nunca se modifica.
+
 ## Máxima reducción
 
 Es el único modo con pérdida. Tiene tres niveles (alta, media y baja) y la app muestra la calidad estimada en dB:
@@ -50,6 +65,7 @@ El botón **Elegir carpeta** y arrastrar carpetas procesan también las subcarpe
 
 ```
 src/core/   compresión (sin dependencias de la interfaz)
+src/convert/ lectores y escritores de formatos (modelo común de documento)
 src/ui/     interfaz
 src/worker.ts  procesa sin congelar la página
 tests/      pruebas
