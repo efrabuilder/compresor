@@ -1,9 +1,9 @@
 :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
 body { max-width: 720px; margin: 0 auto; padding: 2rem 1rem; }
-#drop, #cdrop { display: block; border: 2px dashed #888; border-radius: 12px; padding: 3rem 1rem; text-align: center; cursor: pointer; }
-#drop.over, #cdrop.over { border-color: #2563eb; background: #2563eb18; }
-#files, #cfiles { position: absolute; opacity: 0; width: 1px; height: 1px; }
-#drop:focus-within, #cdrop:focus-within { outline: 2px solid #2563eb; }
+#drop, #cdrop, #pdrop { display: block; border: 2px dashed #888; border-radius: 12px; padding: 3rem 1rem; text-align: center; cursor: pointer; }
+#drop.over, #cdrop.over, #pdrop.over { border-color: #2563eb; background: #2563eb18; }
+#files, #cfiles, #pfiles { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#drop:focus-within, #cdrop:focus-within, #pdrop:focus-within { outline: 2px solid #2563eb; }
 ul { list-style: none; padding: 0; }
 li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .75rem 0; border-bottom: 1px solid #8884; }
 li div { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
@@ -16,3 +16,7 @@ select { max-width: 100%; padding: .4rem; }
 .tab { border: 1px solid #8886; border-radius: 8px; background: none; color: inherit; }
 .tab.active { background: #2563eb; border-color: #2563eb; color: #fff; }
 li select { padding: .25rem; }
+#popts { display: grid; gap: .6rem; margin: 1rem 0; }
+#popts label { display: flex; flex-direction: column; gap: .2rem; font-size: .9rem; }
+#popts input, #popts select { padding: .4rem; max-width: 100%; }
+#sigpad { border: 1px solid #888; border-radius: 8px; background: #fff; touch-action: none; max-width: 100%; cursor: crosshair; }
