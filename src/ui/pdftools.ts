@@ -28,7 +28,7 @@ function text(parent: HTMLElement, tag: string, value: string) {
 }
 
 // --- Opciones por herramienta ---------------------------------------------
-type Field = { id: string; label: string; kind: 'text' | 'number' | 'password' | 'select'; value?: string; placeholder?: string; options?: [string, string][] };
+type Field = { id: string; label: string; kind: 'text' | 'number' | 'password' | 'select' | 'file'; value?: string; placeholder?: string; options?: [string, string][] };
 const CORNERS: [string, string][] = [
   ['abajo-derecha', 'Abajo a la derecha'], ['abajo-centro', 'Abajo al centro'], ['abajo-izquierda', 'Abajo a la izquierda'],
   ['arriba-derecha', 'Arriba a la derecha'], ['arriba-centro', 'Arriba al centro'], ['arriba-izquierda', 'Arriba a la izquierda'],
@@ -58,9 +58,26 @@ const FIELDS: Record<string, Field[]> = {
     { id: 'position', label: 'Posición', kind: 'select', options: [...CORNERS, ['centro', 'Centro']] },
     { id: 'width', label: 'Ancho de la firma (% de la página)', kind: 'number', value: '25' },
   ],
+  firmadigital: [
+    { id: 'cert', label: 'Certificado (.p12 o .pfx)', kind: 'file' },
+    { id: 'certpass', label: 'Contraseña del certificado', kind: 'password' },
+    { id: 'reason', label: 'Motivo (opcional)', kind: 'text' },
+    { id: 'location', label: 'Lugar (opcional)', kind: 'text' },
+    { id: 'stamp', label: 'Sello visible en la página', kind: 'select', options: [['no', 'No (solo firma invisible)'], ['si', 'Sí']] },
+    { id: 'pages', label: 'Página del sello. Ejemplo: 1 o n (la última)', kind: 'text', value: 'n' },
+    { id: 'position', label: 'Posición del sello', kind: 'select', options: CORNERS },
+  ],
+  certificado: [
+    { id: 'name', label: 'Nombre del firmante', kind: 'text' },
+    { id: 'email', label: 'Correo (opcional)', kind: 'text' },
+    { id: 'newpass', label: 'Contraseña para proteger el certificado (mínimo 4)', kind: 'password' },
+    { id: 'years', label: 'Años de validez', kind: 'number', value: '5' },
+  ],
   proteger: [{ id: 'password', label: 'Contraseña (mínimo 4 caracteres)', kind: 'password' }],
 };
 const HINTS: Record<string, string> = {
+  firmadigital: 'Firma criptográfica que Adobe y otros lectores validan: detecta cualquier cambio posterior al documento. Con un certificado propio (autofirmado), Adobe mostrará «identidad desconocida» hasta que el destinatario confíe en él; con un certificado emitido por una entidad reconocida se muestra como válida. Solo claves RSA. El certificado y su contraseña no salen de su equipo.',
+  certificado: 'Crea un certificado propio (autofirmado). Descargue el .p12 para firmar y guárdelo con su contraseña (no se puede recuperar). El .cer es el certificado público: quien lo importe como confiable verá su firma como válida.',
   proteger: 'Usa cifrado RC4 de 128 bits: impide abrir el archivo sin la contraseña, pero no es un cifrado moderno. Guarde la contraseña: no hay forma de recuperarla.',
   firmar: 'Estampa una imagen de su firma. No es una firma digital con certificado.',
   unir: 'Se unen en el orden de la lista; use ↑ ↓ para cambiarlo.',
@@ -110,7 +127,11 @@ function renderOptions() {
     const label = document.createElement('label');
     text(label, 'span', f.label);
     let control: HTMLInputElement | HTMLSelectElement;
-    if (f.kind === 'select') {
+    if (f.kind === 'file') {
+      control = document.createElement('input');
+      control.type = 'file';
+      control.accept = '.p12,.pfx,application/x-pkcs12';
+    } else if (f.kind === 'select') {
       control = document.createElement('select');
       for (const [value, name] of f.options!) {
         const option = document.createElement('option');
@@ -129,6 +150,7 @@ function renderOptions() {
     opts.append(label);
   }
   if (tool.value === 'firmar') opts.append(buildSignaturePad());
+  drop.hidden = tool.value === 'certificado';
   for (const li of items) li.detail.textContent = detailOf(li.file);
   drawList();
 }
@@ -153,7 +175,7 @@ function drawList() {
       down.onclick = () => { [items[i + 1], items[i]] = [items[i], items[i + 1]]; drawList(); };
     }
   });
-  apply.hidden = !items.length;
+  apply.hidden = !items.length && tool.value !== 'certificado';
   clear.hidden = !items.length;
 }
 
@@ -225,9 +247,34 @@ async function run(t: typeof Tools, file: File): Promise<{ name: string; data: U
       const widthPct = Math.min(80, Math.max(5, Number(val('width')) || 25));
       return { name: `${base}-firmado.pdf`, data: await t.signPdf(data, signature, { pages: t.parsePages(val('pages') || 'n', await total()), position: val('position') as Tools.Corner, widthPct }) };
     }
+    case 'firmadigital': {
+      const d = await import('../pdftools/sign-digital');
+      const file = $<HTMLInputElement>('p-cert').files?.[0];
+      if (!file) throw new Error('Elija su certificado (.p12 o .pfx)');
+      const id = d.readP12(new Uint8Array(await file.arrayBuffer()), $<HTMLInputElement>('p-certpass').value);
+      if (d.describeIdentity(id).expired) throw new Error('El certificado está vencido o aún no es válido');
+      const stamp = val('stamp') === 'si' ? { page: t.parsePages(val('pages') || 'n', await total())[0], position: val('position') as Tools.Corner } : undefined;
+      return { name: `${base}-firmado-digital.pdf`, data: await d.signDigitally(data, id, { reason: val('reason') || undefined, location: val('location') || undefined, stamp }) };
+    }
     case 'proteger': return { name: `${base}-protegido.pdf`, data: await t.protectPdf(data, $<HTMLInputElement>('p-password').value) };
     default: throw new Error('Herramienta no válida');
   }
+}
+
+async function makeCertificate() {
+  const d = await import('../pdftools/sign-digital');
+  summary.textContent = 'Creando certificado…';
+  const made = await d.createIdentity({ name: val('name'), email: val('email'), password: $<HTMLInputElement>('p-newpass').value, years: Number(val('years')) });
+  const base = val('name').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().replace(/\s+/g, '-') || 'certificado';
+  const item = text(list, 'li', '');
+  const info = text(item, 'div', '');
+  text(info, 'strong', `Certificado de ${val('name')}`);
+  text(info, 'span', 'Guarde el .p12 en un lugar seguro. Para usarlo: Firma digital → elija el .p12.');
+  const actions = text(item, 'div', '');
+  actions.className = 'actions';
+  text(actions, 'button', 'Descargar .p12 (para firmar)').onclick = () => download(`${base}.p12`, made.p12);
+  text(actions, 'button', 'Descargar .cer (público)').onclick = () => download(`${base}.cer`, made.cert);
+  summary.textContent = 'Certificado creado';
 }
 
 apply.onclick = async () => {
@@ -236,6 +283,7 @@ apply.onclick = async () => {
   apply.disabled = true;
   summary.textContent = '';
   try {
+    if (tool.value === 'certificado') { await makeCertificate(); return; }
     const t = await load();
     if (tool.value === 'unir') {
       if (items.length < 2) throw new Error('Elija al menos dos PDF');
