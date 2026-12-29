@@ -1,9 +1,9 @@
 :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
 body { max-width: 720px; margin: 0 auto; padding: 2rem 1rem; }
-#drop { display: block; border: 2px dashed #888; border-radius: 12px; padding: 3rem 1rem; text-align: center; cursor: pointer; }
-#drop.over { border-color: #2563eb; background: #2563eb18; }
-#files { position: absolute; opacity: 0; width: 1px; height: 1px; }
-#drop:focus-within { outline: 2px solid #2563eb; }
+#drop, #cdrop { display: block; border: 2px dashed #888; border-radius: 12px; padding: 3rem 1rem; text-align: center; cursor: pointer; }
+#drop.over, #cdrop.over { border-color: #2563eb; background: #2563eb18; }
+#files, #cfiles { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#drop:focus-within, #cdrop:focus-within { outline: 2px solid #2563eb; }
 ul { list-style: none; padding: 0; }
 li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .75rem 0; border-bottom: 1px solid #8884; }
 li div { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
@@ -12,3 +12,7 @@ button { padding: .5rem 1rem; cursor: pointer; }
 li .actions { flex-direction: row; gap: .5rem; flex-shrink: 0; }
 li code { font-size: .7rem; opacity: .6; }
 select { max-width: 100%; padding: .4rem; }
+#tabs { display: flex; gap: .5rem; margin: 1rem 0; }
+.tab { border: 1px solid #8886; border-radius: 8px; background: none; color: inherit; }
+.tab.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+li select { padding: .25rem; }
