@@ -43,6 +43,12 @@ Si el resultado no pesa menos o algo falla, se conserva el original.
 
 Limitaciones: la salida es .docx (no el antiguo .doc); no se leen .doc, .odt ni .rtf; los PDF escaneados no se pueden convertir (no hay OCR); del PDF se recupera texto, títulos, listas, negrita y cursiva, no columnas, tablas ni imágenes; el PDF generado usa fuentes estándar (solo caracteres latinos). El archivo original nunca se modifica.
 
+## Herramientas PDF
+
+Pestaña «Herramientas PDF»: unir, dividir (por página o por grupos), extraer, eliminar, reordenar y rotar páginas, insertar números de página y marca de agua, firmar (firma dibujada o imagen) y proteger con contraseña. Páginas con el formato `1-3,5`, `4-` o `n` (última).
+
+Límites: la firma es una imagen estampada, no una firma digital con certificado; la contraseña usa RC4 de 128 bits (impide abrir el archivo, pero no es un cifrado moderno); los PDF que ya tienen contraseña no se pueden editar.
+
 ## Máxima reducción
 
 Es el único modo con pérdida. Tiene tres niveles (alta, media y baja) y la app muestra la calidad estimada en dB:
@@ -65,6 +71,7 @@ El botón **Elegir carpeta** y arrastrar carpetas procesan también las subcarpe
 
 ```
 src/core/   compresión (sin dependencias de la interfaz)
+src/pdftools/ herramientas de PDF (unir, dividir, firmar…)
 src/convert/ lectores y escritores de formatos (modelo común de documento)
 src/ui/     interfaz
 src/worker.ts  procesa sin congelar la página
