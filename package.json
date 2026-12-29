@@ -16,6 +16,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@pdfsmaller/pdf-encrypt-lite": "^1.2.0",
     "docx": "^9.21.0",
     "mammoth": "^1.13.1",
     "marked": "^18.4.4",
