@@ -11,6 +11,7 @@
   <nav id="tabs">
     <button type="button" id="tab-btn-comprimir" class="tab active">Comprimir</button>
     <button type="button" id="tab-btn-convertir" class="tab">Convertir</button>
+    <button type="button" id="tab-btn-herramientas" class="tab">Herramientas PDF</button>
   </nav>
   <section id="tab-comprimir">
     <p><label for="mode">Modo:</label>
@@ -44,7 +45,29 @@
     <button id="cclear" hidden>Borrar todo</button>
     <ul id="clist"></ul>
   </section>
+  <section id="tab-herramientas" hidden>
+    <p>Edite PDF sin subirlos a ningún sitio. El original no se modifica.</p>
+    <p><label for="ptool">Herramienta:</label>
+      <select id="ptool">
+        <option value="unir">Unir PDF</option>
+        <option value="dividir">Dividir PDF</option>
+        <option value="extraer">Extraer páginas</option>
+        <option value="eliminar">Eliminar páginas</option>
+        <option value="ordenar">Reordenar páginas</option>
+        <option value="rotar">Rotar páginas</option>
+        <option value="numerar">Insertar números de página</option>
+        <option value="marca">Insertar marca de agua</option>
+        <option value="firmar">Firmar PDF</option>
+        <option value="proteger">Proteger con contraseña</option>
+      </select></p>
+    <label id="pdrop">Arrastre PDF aquí o haga clic para elegirlos<input id="pfiles" type="file" accept="application/pdf,.pdf" multiple></label>
+    <div id="popts"></div>
+    <p><button id="papply" type="button" hidden>Aplicar</button> <button id="pclear" type="button" hidden>Borrar todo</button></p>
+    <p id="psummary" role="status"></p>
+    <ul id="plist"></ul>
+  </section>
   <script type="module" src="/src/ui/main.ts"></script>
   <script type="module" src="/src/ui/convert.ts"></script>
+  <script type="module" src="/src/ui/pdftools.ts"></script>
 </body>
 </html>
