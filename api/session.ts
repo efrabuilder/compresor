@@ -13,8 +13,9 @@ async function respond(request: Request): Promise<Response> {
   try {
     return await handle(request, await store());
   } catch (error) {
+    console.error('session:', error); // queda en los registros (Logs) de Vercel
     const message = (error as Error).message;
-    return new Response(JSON.stringify({ error: /configurar/.test(message) ? message : 'Error del servidor' }), { status: 500, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    return new Response(JSON.stringify({ error: /configurar/.test(message) ? message : 'No se pudo usar la base de datos Redis. Revise la variable REDIS_URL en Vercel y los registros (Logs).' }), { status: 500, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   }
 }
 
