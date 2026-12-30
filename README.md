@@ -45,7 +45,7 @@ Limitaciones: la salida es .docx (no el antiguo .doc); no se leen .doc, .odt ni 
 
 ## Herramientas PDF
 
-Pestaña «Herramientas PDF»: unir, dividir (por página o por grupos), extraer, eliminar, reordenar y rotar páginas, insertar números de página y marca de agua, firmar (firma dibujada o imagen), firma digital con certificado .p12/.pfx (PKCS#7, validable en Adobe), crear un certificado propio y proteger con contraseña. Páginas con el formato `1-3,5`, `4-` o `n` (última).
+Pestaña «Herramientas PDF»: unir, dividir (por página o por grupos), extraer, eliminar, reordenar y rotar páginas, insertar números de página y marca de agua, firmar (firma dibujada o imagen), firma digital con certificado .p12/.pfx (PKCS#7, validable en Adobe), crear un certificado propio y proteger con contraseña. Cada PDF se muestra con miniaturas de sus páginas: se marcan con clic (extraer, eliminar, rotar), se reordenan arrastrando y, para firmar, se elige la página y se hace clic en el punto exacto donde irá la firma o el sello. También se puede escribir el rango (`1-3,5`, `4-` o `n` para la última).
 
 Límites: «Firmar» estampa una imagen; solo «Firma digital» usa un certificado (solo claves RSA; un certificado autofirmado aparece como «identidad desconocida» hasta que se confíe en él); la contraseña usa RC4 de 128 bits (impide abrir el archivo, pero no es un cifrado moderno); los PDF que ya tienen contraseña no se pueden editar.
 
