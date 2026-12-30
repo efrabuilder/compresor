@@ -53,7 +53,7 @@ Límites: «Firmar» estampa una imagen; solo «Firma digital» usa un certifica
 
 Solo funciona con la app publicada en Vercel. Un intermediario propio (`api/`) guarda la firma dibujada en el celular durante 2 a 10 minutos y la entrega una sola vez al computador.
 
-1. En Vercel: proyecto → **Storage** → crear una base **Upstash Redis** (plan gratuito) y conectarla al proyecto. Esto añade las variables `KV_REST_API_URL` y `KV_REST_API_TOKEN` (o `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN`).
+1. En Vercel: proyecto → **Storage** → crear una base Redis (plan gratuito) y conectarla al proyecto. Se admite la integración «Redis» (variable `REDIS_URL`) y Upstash por REST (`KV_REST_API_URL` y `KV_REST_API_TOKEN`, o `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN`).
 2. Volver a desplegar.
 
 No funciona en GitHub Pages ni en `npm run dev` (allí no existe `/api`).
