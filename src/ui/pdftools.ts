@@ -1,7 +1,10 @@
 import { MAX_FILE_SIZE } from '../core/compress';
 import { download } from './download';
 import { formatSize } from './format';
+import { imageInfo } from '../convert/image-size';
+import { cropInk } from './ink';
 import type * as Tools from '../pdftools';
+import type { BoxInfo, PageGrid, Placer, Placement, Viewer } from './pdfview';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const drop = $('pdrop');
@@ -15,8 +18,22 @@ const list = $('plist');
 
 let lib: Promise<typeof Tools> | undefined;
 const load = () => (lib ??= import('../pdftools'));
+const view = () => import('./pdfview');
 
-interface Item { file: File; item: HTMLElement; detail: HTMLElement }
+interface Item {
+  file: File;
+  item: HTMLElement;
+  detail: HTMLElement;
+  panel: HTMLElement;
+  /** Páginas elegidas (herramientas de páginas) o nuevo orden; vacío = sin elegir. */
+  spec: string;
+  viewer?: Viewer;
+  grid?: PageGrid;
+  placer?: Placer;
+  place?: Placement;
+  build: number;
+  refreshPreview?: () => void;
+}
 let items: Item[] = [];
 let busy = false;
 
@@ -36,11 +53,10 @@ const CORNERS: [string, string][] = [
 const FIELDS: Record<string, Field[]> = {
   unir: [],
   dividir: [{ id: 'groups', label: 'Grupos de páginas (opcional). Vacío = un PDF por página. Ejemplo: 1-3;4-6', kind: 'text' }],
-  extraer: [{ id: 'pages', label: 'Páginas a extraer. Ejemplo: 1-3,5', kind: 'text', placeholder: '1-3,5' }],
-  eliminar: [{ id: 'pages', label: 'Páginas a eliminar. Ejemplo: 2,4-6', kind: 'text', placeholder: '2,4-6' }],
-  ordenar: [{ id: 'pages', label: 'Nuevo orden (las que no escriba quedan al final). Ejemplo: 3,1,2', kind: 'text', placeholder: '3,1,2' }],
+  extraer: [],
+  eliminar: [],
+  ordenar: [],
   rotar: [
-    { id: 'pages', label: 'Páginas (vacío = todas)', kind: 'text' },
     { id: 'angle', label: 'Giro', kind: 'select', options: [['90', '90° a la derecha'], ['180', '180°'], ['270', '90° a la izquierda']] },
   ],
   numerar: [
@@ -54,8 +70,7 @@ const FIELDS: Record<string, Field[]> = {
     { id: 'angle', label: 'Ángulo (grados)', kind: 'number', value: '45' },
   ],
   firmar: [
-    { id: 'pages', label: 'Páginas a firmar. Ejemplo: n (la última), 1, 1-3', kind: 'text', value: 'n' },
-    { id: 'position', label: 'Posición', kind: 'select', options: [...CORNERS, ['centro', 'Centro']] },
+    { id: 'scope', label: 'Dónde firmar', kind: 'select', options: [['una', 'Solo en la página elegida'], ['todas', 'En todas las páginas, en la misma posición']] },
     { id: 'width', label: 'Ancho de la firma (% de la página)', kind: 'number', value: '25' },
   ],
   firmadigital: [
@@ -63,9 +78,7 @@ const FIELDS: Record<string, Field[]> = {
     { id: 'certpass', label: 'Contraseña del certificado', kind: 'password' },
     { id: 'reason', label: 'Motivo (opcional)', kind: 'text' },
     { id: 'location', label: 'Lugar (opcional)', kind: 'text' },
-    { id: 'stamp', label: 'Sello visible en la página', kind: 'select', options: [['no', 'No (solo firma invisible)'], ['si', 'Sí']] },
-    { id: 'pages', label: 'Página del sello. Ejemplo: 1 o n (la última)', kind: 'text', value: 'n' },
-    { id: 'position', label: 'Posición del sello', kind: 'select', options: CORNERS },
+    { id: 'stamp', label: 'Sello visible en la página', kind: 'select', options: [['no', 'No (solo firma invisible)'], ['si', 'Sí (elija dónde en la vista de abajo)']] },
   ],
   certificado: [
     { id: 'name', label: 'Nombre del firmante', kind: 'text' },
@@ -76,6 +89,10 @@ const FIELDS: Record<string, Field[]> = {
   proteger: [{ id: 'password', label: 'Contraseña (mínimo 4 caracteres)', kind: 'password' }],
 };
 const HINTS: Record<string, string> = {
+  extraer: 'Haga clic en las miniaturas para marcar las páginas (o escriba el rango).',
+  eliminar: 'Haga clic en las miniaturas de las páginas que quiere quitar (o escriba el rango).',
+  ordenar: 'Arrastre las miniaturas para cambiar el orden.',
+  rotar: 'Marque las páginas a girar; si no marca ninguna se giran todas.',
   firmadigital: 'Firma criptográfica que Adobe y otros lectores validan: detecta cualquier cambio posterior al documento. Con un certificado propio (autofirmado), Adobe mostrará «identidad desconocida» hasta que el destinatario confíe en él; con un certificado emitido por una entidad reconocida se muestra como válida. Solo claves RSA. El certificado y su contraseña no salen de su equipo.',
   certificado: 'Crea un certificado propio (autofirmado). Descargue el .p12 para firmar y guárdelo con su contraseña (no se puede recuperar). El .cer es el certificado público: quien lo importe como confiable verá su firma como válida.',
   proteger: 'Usa cifrado RC4 de 128 bits: impide abrir el archivo sin la contraseña, pero no es un cifrado moderno. Guarde la contraseña: no hay forma de recuperarla.',
@@ -107,7 +124,7 @@ function buildSignaturePad() {
   };
   canvas.onpointerdown = (e) => { drawing = true; touched = true; canvas.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...at(e)); };
   canvas.onpointermove = (e) => { if (drawing) { ctx.lineTo(...at(e)); ctx.stroke(); } };
-  canvas.onpointerup = canvas.onpointercancel = () => { drawing = false; };
+  canvas.onpointerup = canvas.onpointercancel = () => { drawing = false; refreshPlacers(); };
   const buttons = document.createElement('div');
   const wipe = text(buttons, 'button', 'Borrar firma') as HTMLButtonElement;
   wipe.type = 'button';
@@ -115,10 +132,11 @@ function buildSignaturePad() {
   phone.type = 'button';
   phone.onclick = () => void startPhoneSession(wrap);
   buttons.append(' ');
-  wipe.onclick = () => { ctx.clearRect(0, 0, canvas.width, canvas.height); touched = false; upload.value = ''; remote = undefined; wrap.querySelector('.remote')?.remove(); };
+  wipe.onclick = () => { ctx.clearRect(0, 0, canvas.width, canvas.height); touched = false; upload.value = ''; remote = undefined; wrap.querySelector('.remote')?.remove(); refreshPlacers(); };
   const upload = document.createElement('input');
   upload.type = 'file';
   upload.accept = 'image/png,image/jpeg';
+  upload.onchange = () => refreshPlacers();
   buttons.append(' ', upload);
   wrap.append(document.createElement('br'), canvas, buttons);
   pad = { canvas, dirty: () => touched, upload };
@@ -159,13 +177,17 @@ function renderOptions() {
   }
   if (tool.value === 'firmar') opts.append(buildSignaturePad());
   drop.hidden = tool.value === 'certificado';
-  for (const li of items) li.detail.textContent = detailOf(li.file);
+  document.getElementById('p-width')?.addEventListener('input', refreshPlacers);
+  document.getElementById('p-angle')?.addEventListener('change', refreshPreviews);
+  document.getElementById('p-stamp')?.addEventListener('change', () => void refreshPanels());
+  for (const e of items) { e.spec = ''; e.detail.textContent = detailOf(e); }
   drawList();
+  void refreshPanels();
 }
 const val = (id: string) => ($<HTMLInputElement>(`p-${id}`)?.value ?? values[id] ?? '').trim();
 
 // --- Lista de archivos -----------------------------------------------------
-const detailOf = (file: File) => formatSize(file.size);
+const detailOf = (e: Item) => `${formatSize(e.file.size)}${e.viewer ? ` · ${e.viewer.count} página${e.viewer.count === 1 ? '' : 's'}` : ''}`;
 
 function drawList() {
   list.replaceChildren();
@@ -187,6 +209,17 @@ function drawList() {
   clear.hidden = !items.length;
 }
 
+async function openEntry(entry: Item) {
+  try {
+    entry.viewer = await (await view()).openViewer(entry.file);
+  } catch (error) {
+    entry.detail.textContent = (error as Error).message;
+    return;
+  }
+  entry.detail.textContent = detailOf(entry);
+  await buildPanel(entry);
+}
+
 function add(files: File[]) {
   const pdfs = files.filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
   if (pdfs.length < files.length) summary.textContent = 'Solo se aceptan archivos PDF';
@@ -195,21 +228,152 @@ function add(files: File[]) {
     const item = text(list, 'li', '');
     const info = text(item, 'div', '');
     text(info, 'strong', file.name);
-    const detail = text(info, 'span', file.size > MAX_FILE_SIZE ? 'Supera los 200 MB' : detailOf(file));
+    const detail = text(info, 'span', file.size > MAX_FILE_SIZE ? 'Supera los 200 MB' : formatSize(file.size));
     const actions = text(item, 'div', '');
     actions.className = 'actions';
-    const entry: Item = { file, item, detail };
-    text(actions, 'button', 'Quitar').onclick = () => { items = items.filter((x) => x !== entry); item.remove(); drawList(); };
-    if (file.size <= MAX_FILE_SIZE) items.push(entry); else item.remove();
+    const panel = text(item, 'div', '');
+    panel.className = 'panel';
+    const entry: Item = { file, item, detail, panel, spec: '', build: 0 };
+    text(actions, 'button', 'Quitar').onclick = () => { dispose(entry); items = items.filter((x) => x !== entry); item.remove(); drawList(); };
+    if (file.size <= MAX_FILE_SIZE) { items.push(entry); void openEntry(entry); } else item.remove();
   }
   drawList();
 }
 
+function dispose(entry: Item) {
+  entry.build++;
+  entry.grid?.destroy();
+  entry.viewer?.destroy();
+}
+
 function reset() {
+  items.forEach(dispose);
   items = [];
   list.replaceChildren();
   summary.textContent = '';
   drawList();
+}
+
+// --- Vista de páginas por archivo -------------------------------------------------
+const PAGE_TOOLS: Record<string, { label: string; mode: 'select' | 'order' }> = {
+  extraer: { label: 'Páginas a extraer', mode: 'select' },
+  eliminar: { label: 'Páginas a eliminar', mode: 'select' },
+  rotar: { label: 'Páginas a rotar (vacío = todas)', mode: 'select' },
+  ordenar: { label: 'Nuevo orden', mode: 'order' },
+};
+const wantsPlacement = () => tool.value === 'firmar' || (tool.value === 'firmadigital' && val('stamp') === 'si');
+const widthPct = () => Math.min(80, Math.max(5, Number(val('width')) || 25));
+
+const compress = (pages: Set<number>) => {
+  const a = [...pages].sort((x, y) => x - y);
+  const out: string[] = [];
+  for (let i = 0; i < a.length;) {
+    let j = i;
+    while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++;
+    out.push(j > i ? `${a[i]}-${a[j]}` : `${a[i]}`);
+    i = j + 1;
+  }
+  return out.join(',');
+};
+
+let previewUrl: string | undefined;
+async function signaturePreview(): Promise<{ url: string; aspect: number } | null> {
+  try {
+    const s = await signatureImage();
+    const info = imageInfo(s.bytes);
+    if (!info) return null;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(new Blob([s.bytes as BlobPart], { type: s.mime }));
+    return { url: previewUrl, aspect: info.width / info.height };
+  } catch {
+    return null;
+  }
+}
+
+async function boxInfo(entry: Item): Promise<BoxInfo> {
+  if (tool.value === 'firmadigital') return { w: 170, h: 30 }; // tamaño aproximado del sello
+  const w = (entry.viewer!.sizes[entry.place!.page - 1].w * widthPct()) / 100;
+  const sig = await signaturePreview();
+  return { w, h: w / (sig?.aspect ?? 3), url: sig?.url };
+}
+
+function refreshPlacers() { for (const e of items) void e.placer?.refresh(); }
+function refreshPreviews() { for (const e of items) e.refreshPreview?.(); }
+
+async function refreshPanels() { await Promise.all(items.map(buildPanel)); }
+
+async function buildPanel(entry: Item) {
+  const mine = ++entry.build;
+  entry.grid?.destroy();
+  entry.grid = entry.placer = entry.refreshPreview = undefined;
+  entry.panel.replaceChildren();
+  if (!entry.viewer || tool.value === 'certificado') return;
+  const [t, v] = await Promise.all([load(), view()]);
+  if (mine !== entry.build) return;
+  const viewer = entry.viewer;
+  const grid = new v.PageGrid(viewer);
+  entry.grid = grid;
+  const pageTool = PAGE_TOOLS[tool.value];
+
+  if (pageTool) {
+    const row = document.createElement('div');
+    row.className = 'page-row';
+    text(row, 'span', `${pageTool.label}:`);
+    const field = document.createElement('input');
+    field.type = 'text';
+    field.value = entry.spec;
+    field.placeholder = pageTool.mode === 'order' ? '3,1,2' : '1-3,5';
+    row.append(field);
+    let selected = new Set<number>();
+    const all = () => new Set(Array.from({ length: viewer.count }, (_, i) => i + 1));
+    entry.refreshPreview = () => { if (tool.value === 'rotar') grid.previewRotation(selected.size ? selected : all(), Number(val('angle'))); };
+    const sync = () => {
+      try {
+        const pages = entry.spec.trim() ? t.parsePages(entry.spec, viewer.count) : [];
+        field.classList.remove('bad');
+        if (pageTool.mode === 'order') {
+          grid.setOrder([...pages, ...Array.from({ length: viewer.count }, (_, i) => i + 1).filter((n) => !pages.includes(n))]);
+        } else {
+          selected = new Set(pages);
+          grid.setSelected(selected);
+          entry.refreshPreview?.();
+        }
+      } catch {
+        field.classList.add('bad');
+      }
+    };
+    field.oninput = () => { entry.spec = field.value; sync(); };
+    grid.el.dataset.danger = tool.value === 'eliminar' ? '1' : '';
+    if (pageTool.mode === 'select') {
+      grid.setMode('select');
+      grid.onToggle = (n) => { if (!selected.delete(n)) selected.add(n); entry.spec = compress(selected); field.value = entry.spec; grid.setSelected(selected); entry.refreshPreview?.(); };
+      const every = text(row, 'button', 'Todas') as HTMLButtonElement;
+      every.type = 'button';
+      every.onclick = () => { selected = all(); entry.spec = compress(selected); field.value = entry.spec; grid.setSelected(selected); entry.refreshPreview?.(); };
+      const none = text(row, 'button', 'Ninguna') as HTMLButtonElement;
+      none.type = 'button';
+      none.onclick = () => { selected = new Set(); entry.spec = ''; field.value = ''; grid.setSelected(selected); entry.refreshPreview?.(); };
+    } else {
+      grid.setMode('order');
+      grid.onReorder = (order) => { entry.spec = order.join(','); field.value = entry.spec; field.classList.remove('bad'); };
+      const back = text(row, 'button', 'Restablecer') as HTMLButtonElement;
+      back.type = 'button';
+      back.onclick = () => { entry.spec = ''; field.value = ''; grid.setOrder(Array.from({ length: viewer.count }, (_, i) => i + 1)); };
+    }
+    entry.panel.append(row, grid.el);
+    sync();
+  } else if (wantsPlacement()) {
+    entry.place ??= { page: viewer.count, x: 0.78, y: 0.9 };
+    const placer = new v.Placer(viewer, entry.place, () => boxInfo(entry), (p) => { entry.place = p; grid.setCurrent(p.page); });
+    entry.placer = placer;
+    grid.setMode('pick');
+    grid.setCurrent(entry.place.page);
+    grid.onPick = (n) => void placer.show(n);
+    entry.panel.append(grid.el, placer.el);
+  } else {
+    grid.setMode('view');
+    entry.panel.append(grid.el);
+  }
 }
 
 // --- Aplicar ----------------------------------------------------------------
@@ -225,7 +389,7 @@ async function startPhoneSession(wrap: HTMLElement) {
   try {
     const created = await fetch(new URL('api/session', location.href), { method: 'POST' });
     if (!created.ok || !(created.headers.get('content-type') ?? '').includes('json')) {
-      throw new Error('Esta función necesita la app publicada en Vercel con Upstash configurado (no funciona en GitHub Pages ni en local).');
+      throw new Error('Esta función necesita la app publicada en Vercel con la base Redis conectada (no funciona en GitHub Pages ni en local).');
     }
     const { id, expiresIn } = (await created.json()) as { id: string; expiresIn: number };
     const link = new URL(`firma.html?s=${id}`, location.href).href;
@@ -258,6 +422,7 @@ async function startPhoneSession(wrap: HTMLElement) {
         text(box, 'p', 'Firma recibida del celular. Se usará al aplicar (borre la firma para descartarla).');
         box.append(img);
         stopPolling = undefined;
+        refreshPlacers();
         return;
       }
     }
@@ -275,23 +440,29 @@ async function signatureImage(): Promise<{ bytes: Uint8Array; mime: 'image/png' 
   }
   if (remote) return { bytes: remote, mime: 'image/png' };
   if (!pad?.dirty()) throw new Error('Dibuje su firma o suba una imagen');
-  const blob = await new Promise<Blob | null>((ok) => pad!.canvas.toBlob(ok, 'image/png'));
+  const ink = cropInk(pad.canvas);
+  if (!ink) throw new Error('Dibuje su firma o suba una imagen');
+  const blob = await new Promise<Blob | null>((ok) => ink.toBlob(ok, 'image/png'));
   if (!blob) throw new Error('No se pudo leer la firma');
   return { bytes: new Uint8Array(await blob.arrayBuffer()), mime: 'image/png' };
 }
 
-async function run(t: typeof Tools, file: File): Promise<{ name: string; data: Uint8Array }> {
+async function run(t: typeof Tools, entry: Item): Promise<{ name: string; data: Uint8Array }> {
+  const file = entry.file;
   const data = new Uint8Array(await file.arrayBuffer());
   const base = stem(file.name);
   const total = async () => t.pageCount(data);
   switch (tool.value) {
     case 'dividir': return { name: `${base}-dividido.zip`, data: await t.splitPdf(data, base, val('groups')) };
-    case 'extraer': return { name: `${base}-extraido.pdf`, data: await t.extractPages(data, t.parsePages(val('pages'), await total())) };
-    case 'eliminar': return { name: `${base}-sin-paginas.pdf`, data: await t.removePages(data, t.parsePages(val('pages'), await total())) };
-    case 'ordenar': return { name: `${base}-reordenado.pdf`, data: await t.reorderPages(data, t.parsePages(val('pages'), await total())) };
+    case 'extraer': return { name: `${base}-extraido.pdf`, data: await t.extractPages(data, t.parsePages(entry.spec, await total())) };
+    case 'eliminar': return { name: `${base}-sin-paginas.pdf`, data: await t.removePages(data, t.parsePages(entry.spec, await total())) };
+    case 'ordenar': {
+      if (!entry.spec.trim()) throw new Error('Arrastre las miniaturas para cambiar el orden');
+      return { name: `${base}-reordenado.pdf`, data: await t.reorderPages(data, t.parsePages(entry.spec, await total())) };
+    }
     case 'rotar': {
       const n = await total();
-      const pages = val('pages') ? t.parsePages(val('pages'), n) : Array.from({ length: n }, (_, i) => i + 1);
+      const pages = entry.spec.trim() ? t.parsePages(entry.spec, n) : Array.from({ length: n }, (_, i) => i + 1);
       return { name: `${base}-rotado.pdf`, data: await t.rotatePages(data, pages, Number(val('angle')) as 90) };
     }
     case 'numerar': {
@@ -305,16 +476,19 @@ async function run(t: typeof Tools, file: File): Promise<{ name: string; data: U
     }
     case 'firmar': {
       const signature = await signatureImage();
-      const widthPct = Math.min(80, Math.max(5, Number(val('width')) || 25));
-      return { name: `${base}-firmado.pdf`, data: await t.signPdf(data, signature, { pages: t.parsePages(val('pages') || 'n', await total()), position: val('position') as Tools.Corner, widthPct }) };
+      const n = await total();
+      const place = entry.place ?? { page: n, x: 0.78, y: 0.9 };
+      const pages = val('scope') === 'todas' ? Array.from({ length: n }, (_, i) => i + 1) : [place.page];
+      return { name: `${base}-firmado.pdf`, data: await t.signPdf(data, signature, { pages, position: { x: place.x, y: place.y }, widthPct: widthPct() }) };
     }
     case 'firmadigital': {
       const d = await import('../pdftools/sign-digital');
-      const file = $<HTMLInputElement>('p-cert').files?.[0];
-      if (!file) throw new Error('Elija su certificado (.p12 o .pfx)');
-      const id = d.readP12(new Uint8Array(await file.arrayBuffer()), $<HTMLInputElement>('p-certpass').value);
+      const cert = $<HTMLInputElement>('p-cert').files?.[0];
+      if (!cert) throw new Error('Elija su certificado (.p12 o .pfx)');
+      const id = d.readP12(new Uint8Array(await cert.arrayBuffer()), $<HTMLInputElement>('p-certpass').value);
       if (d.describeIdentity(id).expired) throw new Error('El certificado está vencido o aún no es válido');
-      const stamp = val('stamp') === 'si' ? { page: t.parsePages(val('pages') || 'n', await total())[0], position: val('position') as Tools.Corner } : undefined;
+      const place = entry.place ?? { page: await total(), x: 0.78, y: 0.9 };
+      const stamp = val('stamp') === 'si' ? { page: place.page, position: { x: place.x, y: place.y } } : undefined;
       return { name: `${base}-firmado-digital.pdf`, data: await d.signDigitally(data, id, { reason: val('reason') || undefined, location: val('location') || undefined, stamp }) };
     }
     case 'proteger': return { name: `${base}-protegido.pdf`, data: await t.protectPdf(data, $<HTMLInputElement>('p-password').value) };
@@ -353,7 +527,7 @@ apply.onclick = async () => {
     } else {
       for (const it of [...items]) {
         it.detail.textContent = 'Procesando…';
-        try { finish(it, await run(t, it.file)); } catch (error) { it.detail.textContent = (error as Error).message; }
+        try { finish(it, await run(t, it)); } catch (error) { it.detail.textContent = (error as Error).message; }
       }
     }
   } catch (error) {
