@@ -141,6 +141,7 @@ export class Placer {
   private box = document.createElement('div');
   private shownPage = 0;
   private token = 0;
+  private lastInfo: BoxInfo = { w: 120, h: 40 };
 
   constructor(
     private viewer: Viewer,
@@ -153,12 +154,38 @@ export class Placer {
     this.box.className = 'placer-box';
     this.wrap.append(this.canvas, this.box);
     const hint = document.createElement('p');
-    hint.textContent = 'Haga clic en la página donde irá. Elija la página en las miniaturas.';
+    hint.textContent = 'Arrastre el recuadro, o haga clic en la página, para ubicarlo. Elija la página en las miniaturas.';
     this.el.append(hint, this.wrap);
-    this.wrap.onclick = (e) => {
+    const at = (e: PointerEvent | MouseEvent) => {
       const r = this.canvas.getBoundingClientRect();
-      this.place = { ...this.place, x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
-      void this.refresh();
+      return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+    };
+    const clamp = (n: number) => Math.min(1, Math.max(0, n));
+    this.wrap.onclick = (e) => {
+      const p = at(e);
+      this.place = { ...this.place, x: clamp(p.x), y: clamp(p.y) };
+      void this.refresh().then(() => this.onChange?.(this.place));
+    };
+    // Arrastrar el recuadro para moverlo: el desplazamiento respecto al puntero se conserva.
+    let grab: { dx: number; dy: number } | null = null;
+    this.box.onclick = (e) => e.stopPropagation();
+    this.box.onpointerdown = (e) => {
+      e.preventDefault();
+      const p = at(e);
+      grab = { dx: this.place.x - p.x, dy: this.place.y - p.y };
+      this.box.setPointerCapture(e.pointerId);
+      this.box.classList.add('dragging');
+    };
+    this.box.onpointermove = (e) => {
+      if (!grab) return;
+      const p = at(e);
+      this.place = { ...this.place, x: clamp(p.x + grab.dx), y: clamp(p.y + grab.dy) };
+      this.layout();
+    };
+    this.box.onpointerup = this.box.onpointercancel = () => {
+      if (!grab) return;
+      grab = null;
+      this.box.classList.remove('dragging');
       this.onChange?.(this.place);
     };
     void this.show(place.page);
@@ -178,21 +205,31 @@ export class Placer {
     this.onChange?.(this.place);
   }
 
-  /** Redibuja el recuadro (tras cambiar el tamaño o la imagen). */
+  /** Vuelve a pedir el tamaño o la imagen del recuadro y lo redibuja. */
   async refresh() {
+    this.lastInfo = await this.info();
+    this.layout();
+  }
+
+  /** Coloca el recuadro según la posición actual (rápido: sin consultar nada). */
+  private layout() {
     const { w: pw, h: ph } = this.viewer.sizes[this.place.page - 1];
-    const box = await this.info();
+    const box = this.lastInfo;
     const rect = this.canvas.getBoundingClientRect();
-    const scale = (rect.width || 560) / pw;
+    const cw = rect.width || 560;
+    const ch = rect.height || (560 * ph) / pw;
+    const scale = cw / pw;
     const bw = box.w * scale;
     const bh = box.h * scale;
     const s = this.box.style;
     s.width = `${bw}px`;
     s.height = `${bh}px`;
-    const left = Math.min(Math.max(this.place.x * pw * scale - bw / 2, 0), (rect.width || 560) - bw);
-    const top = Math.min(Math.max(this.place.y * ph * scale - bh / 2, 0), (rect.height || (560 * ph) / pw) - bh);
+    const left = Math.min(Math.max(this.place.x * cw - bw / 2, 0), cw - bw);
+    const top = Math.min(Math.max(this.place.y * ch - bh / 2, 0), ch - bh);
     s.left = `${left}px`;
     s.top = `${top}px`;
+    // La posición guardada es la que se ve: así el arrastre y el PDF final coinciden.
+    this.place = { ...this.place, x: (left + bw / 2) / cw, y: (top + bh / 2) / ch };
     s.backgroundImage = box.url ? `url(${box.url})` : '';
     this.box.classList.toggle('has-image', !!box.url);
   }
