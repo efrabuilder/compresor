@@ -56,6 +56,8 @@ describe('operaciones', () => {
     await expect(addWatermark(pdf, { text: ' ', opacity: 0.3, angle: 45 })).rejects.toThrow();
     const signed = await signPdf(pdf, { bytes: PNG, mime: 'image/png' }, { pages: [3], position: 'abajo-derecha', widthPct: 25 });
     expect(await pageCount(signed)).toBe(3);
+    const free = await signPdf(pdf, { bytes: PNG, mime: 'image/png' }, { pages: [2], position: { x: 0.3, y: 0.4 }, widthPct: 25 });
+    expect(free.length).toBeGreaterThan(pdf.length);
     expect(signed.length).toBeGreaterThan(pdf.length);
   });
   it('protege con contraseña y rechaza PDF ya protegidos', async () => {
