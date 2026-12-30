@@ -1,6 +1,6 @@
 import forge from 'node-forge';
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts, rgb } from 'pdf-lib';
-import type { Corner } from './index';
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts, degrees, rgb } from 'pdf-lib';
+import { boxFor, type Place } from './index';
 
 const SIGNATURE_BYTES = 12288; // espacio reservado para la firma (cabe un certificado con su cadena)
 const MAX_SIZE = 64 * 1024 * 1024;
@@ -51,7 +51,7 @@ export function describeIdentity(id: Identity) {
 export interface SignOptions {
   reason?: string;
   location?: string;
-  stamp?: { page: number; position: Corner };
+  stamp?: { page: number; position: Place };
 }
 
 const latin = (font: { encodeText(t: string): unknown }, text: string) =>
@@ -75,12 +75,10 @@ export async function signDigitally(data: Uint8Array, id: Identity, opts: SignOp
     const size = 8;
     const w = Math.max(...lines.map((l) => font.widthOfTextAtSize(l, size))) + 12;
     const h = lines.length * 11 + 8;
-    const { width, height } = page.getSize();
-    const p = opts.stamp.position;
-    const x = p.endsWith('derecha') ? width - 36 - w : p.endsWith('izquierda') ? 36 : (width - w) / 2;
-    const y = p.startsWith('arriba') ? height - 36 - h : 36;
-    page.drawRectangle({ x, y, width: w, height: h, borderColor: rgb(0.2, 0.2, 0.2), borderWidth: 0.7, color: rgb(1, 1, 1) });
-    lines.forEach((l, i) => page.drawText(l, { x: x + 6, y: y + h - 12 - i * 11, size, font }));
+    const box = boxFor(page, w, h, opts.stamp.position);
+    const rotate = degrees(box.rotate);
+    page.drawRectangle({ x: box.x, y: box.y, width: w, height: h, rotate, borderColor: rgb(0.2, 0.2, 0.2), borderWidth: 0.7, color: rgb(1, 1, 1) });
+    lines.forEach((l, i) => { const at = box.at(6, h - 12 - i * 11); page.drawText(l, { x: at.x, y: at.y, size, font, rotate }); });
   }
 
   const sig = ctx.obj({
