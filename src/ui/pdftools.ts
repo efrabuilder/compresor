@@ -388,9 +388,9 @@ async function startPhoneSession(wrap: HTMLElement) {
   const status = text(box, 'p', 'Creando código…');
   try {
     const created = await fetch(new URL('api/session', location.href), { method: 'POST' });
-    if (!created.ok || !(created.headers.get('content-type') ?? '').includes('json')) {
-      throw new Error('Esta función necesita la app publicada en Vercel con la base Redis conectada (no funciona en GitHub Pages ni en local).');
-    }
+    const isJson = (created.headers.get('content-type') ?? '').includes('json');
+    if (!isJson) throw new Error('No existe el servicio /api: esta función solo funciona con la app publicada en Vercel (no en GitHub Pages ni en local).');
+    if (!created.ok) throw new Error(((await created.json().catch(() => ({}))) as { error?: string }).error ?? 'Error del servidor');
     const { id, expiresIn } = (await created.json()) as { id: string; expiresIn: number };
     const link = new URL(`firma.html?s=${id}`, location.href).href;
     const QR = await import('qrcode');
