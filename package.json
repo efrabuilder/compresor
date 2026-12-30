@@ -27,6 +27,7 @@
     "pdfjs-dist": "^6.5.438",
     "qrcode": "^1.5.4",
     "read-excel-file": "^9.3.32",
+    "redis": "^6.4.0",
     "write-excel-file": "^4.1.23"
   }
 }
