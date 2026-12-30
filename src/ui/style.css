@@ -41,5 +41,6 @@ li select { padding: .25rem; }
 .placer p { margin: 0; font-size: .85rem; opacity: .8; }
 .placer-page { position: relative; width: min(100%, 560px); line-height: 0; cursor: crosshair; }
 .placer-page canvas { width: 100%; height: auto; display: block; border: 1px solid #888; background: #fff; }
-.placer-box { position: absolute; border: 2px dashed #2563eb; background: #2563eb22 no-repeat center / 100% 100%; pointer-events: none; }
+.placer-box { position: absolute; border: 2px dashed #2563eb; background: #2563eb22 no-repeat center / 100% 100%; cursor: move; touch-action: none; }
+.placer-box.dragging { border-style: solid; }
 .placer-box.has-image { border-style: dotted; background-color: transparent; }
