@@ -84,6 +84,8 @@ const HINTS: Record<string, string> = {
 };
 
 const values: Record<string, string> = {};
+let remote: Uint8Array | undefined; // firma recibida desde el celular
+let stopPolling: (() => void) | undefined;
 let pad: { canvas: HTMLCanvasElement; dirty: () => boolean; upload: HTMLInputElement } | undefined;
 
 function buildSignaturePad() {
@@ -109,7 +111,11 @@ function buildSignaturePad() {
   const buttons = document.createElement('div');
   const wipe = text(buttons, 'button', 'Borrar firma') as HTMLButtonElement;
   wipe.type = 'button';
-  wipe.onclick = () => { ctx.clearRect(0, 0, canvas.width, canvas.height); touched = false; upload.value = ''; };
+  const phone = text(buttons, 'button', 'Firmar con el celular (QR)') as HTMLButtonElement;
+  phone.type = 'button';
+  phone.onclick = () => void startPhoneSession(wrap);
+  buttons.append(' ');
+  wipe.onclick = () => { ctx.clearRect(0, 0, canvas.width, canvas.height); touched = false; upload.value = ''; remote = undefined; wrap.querySelector('.remote')?.remove(); };
   const upload = document.createElement('input');
   upload.type = 'file';
   upload.accept = 'image/png,image/jpeg';
@@ -120,6 +126,8 @@ function buildSignaturePad() {
 }
 
 function renderOptions() {
+  stopPolling?.();
+  remote = undefined;
   opts.replaceChildren();
   pad = undefined;
   if (HINTS[tool.value]) text(opts, 'p', HINTS[tool.value]);
@@ -207,12 +215,65 @@ function reset() {
 // --- Aplicar ----------------------------------------------------------------
 const stem = (name: string) => name.replace(/\.pdf$/i, '');
 
+async function startPhoneSession(wrap: HTMLElement) {
+  stopPolling?.();
+  wrap.querySelector('.remote')?.remove();
+  const box = document.createElement('div');
+  box.className = 'remote';
+  wrap.append(box);
+  const status = text(box, 'p', 'Creando código…');
+  try {
+    const created = await fetch(new URL('api/session', location.href), { method: 'POST' });
+    if (!created.ok || !(created.headers.get('content-type') ?? '').includes('json')) {
+      throw new Error('Esta función necesita la app publicada en Vercel con Upstash configurado (no funciona en GitHub Pages ni en local).');
+    }
+    const { id, expiresIn } = (await created.json()) as { id: string; expiresIn: number };
+    const link = new URL(`firma.html?s=${id}`, location.href).href;
+    const QR = await import('qrcode');
+    const qr = document.createElement('canvas');
+    await QR.toCanvas(qr, link, { width: 220, margin: 2 });
+    status.textContent = 'Escanee el código con la cámara del celular y firme allí. Debe estar conectado a internet.';
+    box.append(qr);
+    const cancel = text(box, 'button', 'Cancelar') as HTMLButtonElement;
+    cancel.type = 'button';
+    let active = true;
+    const stop = () => { active = false; box.remove(); };
+    stopPolling = stop;
+    cancel.onclick = stop;
+    const until = Date.now() + expiresIn * 1000;
+    while (active && Date.now() < until) {
+      await new Promise((ok) => setTimeout(ok, 2000));
+      if (!active) return;
+      const r = await fetch(new URL(`api/session?id=${id}`, location.href)).catch(() => null);
+      if (!r) continue;
+      if (r.status === 404) break;
+      const body = (await r.json()) as { status: string; image?: string };
+      if (body.status === 'done' && body.image) {
+        remote = Uint8Array.from(atob(body.image), (c) => c.charCodeAt(0));
+        box.replaceChildren();
+        const img = document.createElement('img');
+        img.src = URL.createObjectURL(new Blob([remote as BlobPart], { type: 'image/png' }));
+        img.alt = 'Firma recibida del celular';
+        img.style.cssText = 'max-width:240px;background:#fff;border:1px solid #888;border-radius:8px';
+        text(box, 'p', 'Firma recibida del celular. Se usará al aplicar (borre la firma para descartarla).');
+        box.append(img);
+        stopPolling = undefined;
+        return;
+      }
+    }
+    if (active) { box.replaceChildren(); text(box, 'p', 'El código expiró. Genere uno nuevo.'); }
+  } catch (error) {
+    status.textContent = (error as Error).message;
+  }
+}
+
 async function signatureImage(): Promise<{ bytes: Uint8Array; mime: 'image/png' | 'image/jpeg' }> {
   const file = pad?.upload.files?.[0];
   if (file) {
     if (file.type !== 'image/png' && file.type !== 'image/jpeg') throw new Error('La firma debe ser PNG o JPG');
     return { bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type };
   }
+  if (remote) return { bytes: remote, mime: 'image/png' };
   if (!pad?.dirty()) throw new Error('Dibuje su firma o suba una imagen');
   const blob = await new Promise<Blob | null>((ok) => pad!.canvas.toBlob(ok, 'image/png'));
   if (!blob) throw new Error('No se pudo leer la firma');
