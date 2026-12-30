@@ -49,6 +49,15 @@ Pestaña «Herramientas PDF»: unir, dividir (por página o por grupos), extraer
 
 Límites: «Firmar» estampa una imagen; solo «Firma digital» usa un certificado (solo claves RSA; un certificado autofirmado aparece como «identidad desconocida» hasta que se confíe en él); la contraseña usa RC4 de 128 bits (impide abrir el archivo, pero no es un cifrado moderno); los PDF que ya tienen contraseña no se pueden editar.
 
+### Firmar desde el celular (QR)
+
+Solo funciona con la app publicada en Vercel. Un intermediario propio (`api/`) guarda la firma dibujada en el celular durante 2 a 10 minutos y la entrega una sola vez al computador.
+
+1. En Vercel: proyecto → **Storage** → crear una base **Upstash Redis** (plan gratuito) y conectarla al proyecto. Esto añade las variables `KV_REST_API_URL` y `KV_REST_API_TOKEN` (o `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN`).
+2. Volver a desplegar.
+
+No funciona en GitHub Pages ni en `npm run dev` (allí no existe `/api`).
+
 ## Máxima reducción
 
 Es el único modo con pérdida. Tiene tres niveles (alta, media y baja) y la app muestra la calidad estimada en dB:
@@ -71,6 +80,7 @@ El botón **Elegir carpeta** y arrastrar carpetas procesan también las subcarpe
 
 ```
 src/core/   compresión (sin dependencias de la interfaz)
+api/ intermediario de Vercel para la firma con QR
 src/pdftools/ herramientas de PDF (unir, dividir, firmar…)
 src/convert/ lectores y escritores de formatos (modelo común de documento)
 src/ui/     interfaz
