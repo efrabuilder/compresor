@@ -8,8 +8,12 @@ export function configurePdfWorker(url: string) {
 interface Piece { text: string; x: number; y: number; size: number; width: number; bold: boolean; italic: boolean }
 interface Line { y: number; x: number; size: number; pieces: Piece[]; page: number }
 
+export function openPdf(data: Uint8Array) {
+  return pdfjs.getDocument({ data: data.slice(), useSystemFonts: true });
+}
+
 export async function loadPdf(data: Uint8Array) {
-  return pdfjs.getDocument({ data: data.slice(), useSystemFonts: true }).promise;
+  return openPdf(data).promise;
 }
 
 async function pageLines(doc: Awaited<ReturnType<typeof loadPdf>>, n: number): Promise<{ lines: Line[]; height: number }> {
