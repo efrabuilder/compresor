@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
+import { PDFDocument, PDFPage, StandardFonts, degrees, rgb } from 'pdf-lib';
 import { encryptPDF } from '@pdfsmaller/pdf-encrypt-lite';
 import { createZip } from '../core/zip';
 
@@ -141,23 +141,59 @@ export async function addWatermark(
   return save(doc);
 }
 
+/** Esquina predefinida, centro, o un punto libre (centro de la caja; x e y entre 0 y 1 desde arriba a la izquierda, como se ve en pantalla). */
+export type Place = Corner | 'centro' | { x: number; y: number };
+
+export interface Box {
+  /** Esquina inferior izquierda de la caja en el espacio de la página (antes de girar). */
+  x: number;
+  y: number;
+  /** Giro de la página: la caja se dibuja girada en sentido contrario para que se vea derecha. */
+  rotate: number;
+  /** Convierte un punto de la caja (desde su esquina inferior izquierda) al espacio de la página. */
+  at(px: number, py: number): { x: number; y: number };
+}
+
+/** Coloca una caja w×h tal como se ve la página en pantalla, incluso si la página está girada. */
+export function boxFor(page: PDFPage, w: number, h: number, place: Place, margin = 36): Box {
+  const rot = ((page.getRotation().angle % 360) + 360) % 360;
+  const { width: W, height: H } = page.getSize();
+  const [Wd, Hd] = rot % 180 ? [H, W] : [W, H];
+  let u: number, v: number;
+  if (typeof place === 'object') {
+    u = place.x;
+    v = place.y;
+  } else {
+    u = place.endsWith('derecha') ? (Wd - margin - w / 2) / Wd : place.endsWith('izquierda') ? (margin + w / 2) / Wd : 0.5;
+    v = place === 'centro' ? 0.5 : place.startsWith('arriba') ? (margin + h / 2) / Hd : (Hd - margin - h / 2) / Hd;
+  }
+  const clamp = (n: number, half: number, total: number) => Math.min(total - half, Math.max(half, n * total)) / total;
+  u = clamp(u, w / 2, Wd);
+  v = clamp(v, h / 2, Hd);
+  const [cx, cy] = rot === 90 ? [v * W, u * H] : rot === 180 ? [(1 - u) * W, v * H] : rot === 270 ? [(1 - v) * W, (1 - u) * H] : [u * W, (1 - v) * H];
+  const t = (rot * Math.PI) / 180;
+  const cos = Math.cos(t), sin = Math.sin(t);
+  const x = cx - ((w / 2) * cos - (h / 2) * sin);
+  const y = cy - ((w / 2) * sin + (h / 2) * cos);
+  return { x, y, rotate: rot, at: (px, py) => ({ x: x + px * cos - py * sin, y: y + px * sin + py * cos }) };
+}
+
 /** Estampa una imagen de firma (PNG o JPG) en las páginas elegidas. */
 export async function signPdf(
   data: Uint8Array,
   signature: { bytes: Uint8Array; mime: 'image/png' | 'image/jpeg' },
-  opts: { pages: number[]; position: Corner | 'centro'; widthPct: number },
+  opts: { pages: number[]; position: Place; widthPct: number },
 ): Promise<Uint8Array> {
   const doc = await load(data);
   const image = signature.mime === 'image/png' ? await doc.embedPng(signature.bytes) : await doc.embedJpg(signature.bytes);
   for (const n of new Set(opts.pages)) {
     const page = doc.getPage(n - 1);
-    const { width, height } = page.getSize();
-    const w = (width * opts.widthPct) / 100;
+    const rot = ((page.getRotation().angle % 360) + 360) % 360;
+    const shown = rot % 180 ? page.getSize().height : page.getSize().width; // ancho tal como se ve
+    const w = (shown * opts.widthPct) / 100;
     const h = (w * image.height) / image.width;
-    const margin = 36;
-    const x = opts.position === 'centro' || opts.position.endsWith('centro') ? (width - w) / 2 : opts.position.endsWith('derecha') ? width - margin - w : margin;
-    const y = opts.position === 'centro' ? (height - h) / 2 : opts.position.startsWith('arriba') ? height - margin - h : margin;
-    page.drawImage(image, { x, y, width: w, height: h });
+    const box = boxFor(page, w, h, opts.position);
+    page.drawImage(image, { x: box.x, y: box.y, width: w, height: h, rotate: degrees(box.rotate) });
   }
   return save(doc);
 }
