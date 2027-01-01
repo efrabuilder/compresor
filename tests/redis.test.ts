@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { redisStore } from '../api/_redis';
-import { handle } from '../api/_session';
+import { redisStore } from '../api/_redis.js';
+import { handle } from '../api/_session.js';
 
 // Prueba contra un redis-server real si está instalado (se omite si no).
 let server: ReturnType<typeof spawn> | undefined;
