@@ -1,11 +1,11 @@
-import { handle, upstash, type Store } from './_session';
+import { handle, upstash, type Store } from './_session.js';
 
 const env = () => (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 
 async function store(): Promise<Store> {
   const e = env();
   // Redis estándar (integración «Redis» de Vercel) o Upstash por REST.
-  if (e.REDIS_URL) return (await import('./_redis')).redisStore(e.REDIS_URL);
+  if (e.REDIS_URL) return (await import('./_redis.js')).redisStore(e.REDIS_URL);
   return upstash(e);
 }
 
