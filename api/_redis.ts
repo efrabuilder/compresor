@@ -1,5 +1,5 @@
 import { createClient } from 'redis';
-import type { Store } from './_session';
+import type { Store } from './_session.js';
 
 /** Almacén para Redis estándar (variable REDIS_URL, la que crea la integración «Redis» de Vercel). */
 export function redisStore(url: string): Store {
